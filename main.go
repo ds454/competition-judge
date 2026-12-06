@@ -1,49 +1,37 @@
 package main
 
 import (
-	"fmt"
-	"net"
+	"strconv"
 
 	"github.com/ds454/competition-judge/src/config"
 	"github.com/ds454/competition-judge/src/log"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/reflection"
+
+	bullmq "github.com/taskforcesh/bullmq-go"
+	"github.com/taskforcesh/bullmq-go/redisbackend"
 )
 
 func main() {
-	log.Info("Starting auth service...")
-
+	log.Debug("Loading config...")
 	config := config.GetConfig()
+	log.Debug("Done")
 
-	log.Debug("Setting up redis client...")
-	redis := rediswrap.GetClient(*config)
+	log.Info("%s", "Starting in mode: "+config.Mode)
 
-	log.Debug("Setting up user service client...")
-	userservice.InitChannel(config.UserServiceHost, config.UserServicePort)
-
-	authServer := &grpcauth.AuthServer{
-		Redis: redis,
-	}
-
-	server := grpc.NewServer()
-	genauth.RegisterAuthServer(server, authServer)
-	authv3.RegisterAuthorizationServer(server, authServer)
-
-	if config.EnableReflection == 1 {
-		log.Warn("Enabling reflection. This may not be safe in production.")
-		reflection.Register(server)
-	}
-
-	log.Debug("Setting up tcp listener...")
-	listen, err := net.Listen("tcp", fmt.Sprintf(":%d", config.GrpcListenPort))
+	log.Info("Initializing BullMQ...")
+	log.Info("%s", "Connecting to redis on "+config.RedisHost+":"+config.RedisPort+":"+strconv.Itoa(config.RedisDB))
+	redisQueueBackend := redisbackend.New(redisbackend.Options{
+		Addr:     config.RedisHost + ":" + config.RedisPort,
+		Password: config.RedisPassword,
+		DB:       config.RedisDB,
+	})
+	queue, err := bullmq.NewQueue(config.QueueName, &bullmq.QueueOptions{Backend: redisQueueBackend})
 	if err != nil {
-		log.Error("Unable to bind to port '%d':", config.GrpcListenPort)
+		log.Error("Unable to initialize or connect to queue:")
 		log.Abort("%v", err)
 	}
+	defer queue.Close()
+	log.Info("Done")
 
-	log.Debug("Starting grpc server")
-	if err := server.Serve(listen); err != nil {
-		log.Error("Unable to start GRPC server:")
-		log.Abort("%v", err)
-	}
+	log.Info("Connecting to MongoDB...")
+
 }

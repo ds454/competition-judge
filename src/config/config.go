@@ -5,23 +5,16 @@ import (
 	"sync"
 
 	"github.com/caarlos0/env/v11"
-	"github.com/ds454/auth/src/log"
+	"github.com/ds454/competition-judge/src/log"
 )
 
 type AuthConfig struct {
-	TtlS               int64  `env:"AUTH_STORE_TTL_S,required"`
-	SessionKeyLen      int32  `env:"AUTH_SESSION_TOKEN_LENGTH,required"`
-	SessionTokenKey    string `env:"SESSION_TOKEN_KEY,required"`
-	EnableReflection   int32  `env:"ENABLE_REFLECTION,required"`
-	GrpcListenPort     int    `env:"GRPC_PORT,required"`
-	UuidMetadataKey    string `env:"UUID_METADATA_KEY,required"`
-	SteamIdMetadataKey string `env:"STEAMID_METADATA_KEY,required"`
-	RedisPort          string `env:"REDIS_PORT,required"`
-	RedisHost          string `env:"REDIS_HOST,required"`
-	RedisDB            int    `env:"REDIS_DB,required"`
-	RedisPassword      string `env:"REDIS_PASSWORD,required"`
-	UserServiceHost    string `env:"USER_SERVICE_HOST,required"`
-	UserServicePort    int    `env:"USER_SERVICE_PORT,required"`
+	Mode          string `env:"MODE,required"`
+	QueueName     string `env:"QUEUE_NAME,required"`
+	RedisPort     string `env:"MONGO_PORT,required"`
+	RedisHost     string `env:"MONGO_HOST,required"`
+	RedisDB       int    `env:"MONGO_DB,required"`
+	RedisPassword string `env:"MONGO_PASSWORD,required"`
 }
 
 var config AuthConfig

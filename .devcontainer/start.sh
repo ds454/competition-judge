@@ -6,6 +6,6 @@ git submodule update --remote --merge
 echo Done!
 
 # Install the grpc go plugins
-echo "alias apply='/workspaces/auth/local-dev/apply-proto-go.sh'" >> /home/vscode/.bashrc
+echo "alias apply='/workspaces/competition-judge/local-dev/apply-proto-go.sh'" >> /home/vscode/.bashrc
 
 $(dirname "$0")/install-proto-plugins.sh

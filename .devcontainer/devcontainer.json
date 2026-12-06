@@ -9,6 +9,9 @@
     "appPort": [
         "8083:50051"
     ],
+    "containerEnv": {
+        "GO_MODULE": "github.com/ds454/competition-judge"
+    },
     "features": {
         "ghcr.io/devcontainers/features/docker-outside-of-docker:1.10.1": {},
         "ghcr.io/devcontainers-extra/features/protoc:1.0.3": {

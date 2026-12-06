@@ -16,6 +16,22 @@
                 "${workspaceFolder}/local-dev/env/common.env"
             ],
             "program": "${workspaceFolder}"
-        }
+        },
+        {
+            "name": "Worker",
+            "type": "go",
+            "request": "launch",
+            "mode": "debug",
+            "preLaunchTask": "Compile Protobuf",
+            "console": "integratedTerminal",
+            "envFile": [
+                "${workspaceFolder}/local-dev/env/competition-judge/competition-judge.env",
+                
+                // Overrides the mode
+                "${workspaceFolder}/local-dev/env/competition-judge/worker.env",
+                "${workspaceFolder}/local-dev/env/common.env"
+            ],
+            "program": "${workspaceFolder}"
+        },
     ]
 }
