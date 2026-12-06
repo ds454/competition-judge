@@ -9,6 +9,7 @@ RUN     apk update && \
             protoc \
             protobuf-dev
 
+ARG     GO_MODULE
 ENV     GO_MODULE=${GO_MODULE}
 
 # Install golang plugins
