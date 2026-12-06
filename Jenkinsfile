@@ -40,6 +40,7 @@ pipeline {
       environment {
         REGISTRY = "${env.GHCR_REGISTRY}"
         REPOSITORY = 'competition-judge'
+        GO_MODULE = 'github.com/ds454/competition-judge'
       }
       steps {
         container('buildkit') {
