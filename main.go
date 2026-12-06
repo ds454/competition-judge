@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
 	"strconv"
+	"time"
 
 	"github.com/ds454/competition-judge/src/config"
 	"github.com/ds454/competition-judge/src/log"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 
 	bullmq "github.com/taskforcesh/bullmq-go"
 	"github.com/taskforcesh/bullmq-go/redisbackend"
@@ -32,6 +37,29 @@ func main() {
 	defer queue.Close()
 	log.Info("Done")
 
-	log.Info("Connecting to MongoDB...")
-
+	mongoUri := "mongodb://" + config.MongoHost + ":" + config.MongoPort
+	log.Info("Connecting to MongoDB at %s...", mongoUri)
+	log.Debug("Building mongo client...")
+	mongoOptions := options.Client().ApplyURI(mongoUri).SetAuth(options.Credential{
+		Username:   config.MongoUsername,
+		Password:   config.MongoPassword,
+		AuthSource: "admin",
+	})
+	mongoClient, err := mongo.Connect(mongoOptions)
+	if err != nil {
+		log.Error("Unable to create MongoDB client:")
+		log.Abort("%v", err)
+	}
+	defer mongoClient.Disconnect(context.Background())
+	log.Debug("Done")
+	log.Debug("Pinging mongo...")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(config.MongoPingTimeout)*time.Second)
+	defer cancel()
+	if err := mongoClient.Ping(ctx, readpref.Primary()); err != nil {
+		log.Error("Unable to reach MongoDB:")
+		log.Abort("%v", err)
+	}
+	db := mongoClient.Database(config.MongoDB)
+	log.Info("Done")
+	_ = db
 }
