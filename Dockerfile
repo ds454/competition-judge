@@ -9,6 +9,8 @@ RUN     apk update && \
             protoc \
             protobuf-dev
 
+ENV     GO_MODULE=${GO_MODULE}
+
 # Install golang plugins
 RUN     chmod +x ./.devcontainer/install-proto-plugins.sh && \
         ./.devcontainer/install-proto-plugins.sh

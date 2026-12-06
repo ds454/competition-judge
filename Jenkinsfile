@@ -69,6 +69,7 @@ pipeline {
                   --frontend dockerfile.v0 \
                   --local context=. \
                   --local dockerfile=. \
+                  --opt build-arg:GO_MODULE=${GO_MODULE}
                   --output type=image,name=${REGISTRY}/${REPOSITORY}:latest,push=true \
                   --output type=image,name=${REGISTRY}/${REPOSITORY}:${branch}-latest,push=true \
                   --output type=image,name=${REGISTRY}/${REPOSITORY}:${hash},push=true
