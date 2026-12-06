@@ -5,15 +5,17 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Competition Judge",
+            "name": "Master",
             "type": "go",
             "request": "launch",
             "mode": "debug",
             "preLaunchTask": "Compile Protobuf",
             "console": "integratedTerminal",
             "envFile": [
-                "${workspaceFolder}/local-dev/env/auth/auth.env",
-                "${workspaceFolder}/local-dev/env/common.env"
+                "${workspaceFolder}/local-dev/env/competition/master.env",
+                "${workspaceFolder}/local-dev/env/competition/db.env",
+                "${workspaceFolder}/local-dev/env/competition/redis.env",
+                "${workspaceFolder}/local-dev/env/common.env",
             ],
             "program": "${workspaceFolder}"
         },
@@ -25,11 +27,13 @@
             "preLaunchTask": "Compile Protobuf",
             "console": "integratedTerminal",
             "envFile": [
-                "${workspaceFolder}/local-dev/env/competition-judge/competition-judge.env",
+                "${workspaceFolder}/local-dev/env/competition/master.env",
+                "${workspaceFolder}/local-dev/env/competition/db.env",
+                "${workspaceFolder}/local-dev/env/competition/redis.env",
+                "${workspaceFolder}/local-dev/env/common.env",
                 
                 // Overrides the mode
-                "${workspaceFolder}/local-dev/env/competition-judge/worker.env",
-                "${workspaceFolder}/local-dev/env/common.env"
+                "${workspaceFolder}/local-dev/env/competition/worker.env",
             ],
             "program": "${workspaceFolder}"
         },

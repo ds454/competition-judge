@@ -9,12 +9,17 @@ import (
 )
 
 type AuthConfig struct {
-	Mode          string `env:"MODE,required"`
+	Mode          string `env:"ROLE,required"`
 	QueueName     string `env:"QUEUE_NAME,required"`
-	RedisPort     string `env:"MONGO_PORT,required"`
-	RedisHost     string `env:"MONGO_HOST,required"`
-	RedisDB       int    `env:"MONGO_DB,required"`
-	RedisPassword string `env:"MONGO_PASSWORD,required"`
+	RedisPort     string `env:"REDIS_PORT_NUMBER,required"`
+	RedisHost     string `env:"REDIS_HOSTNAME,required"`
+	RedisDB       int    `env:"REDIS_DATABASE,required"`
+	RedisPassword string `env:"REDIS_PASSWORD,required"`
+	MongoPort     string `env:"MONGO_PORT,required"`
+	MongoHost     string `env:"DBHOST,required"`
+	MongoDB       string `env:"MONGO_DB,required"`
+	MongoUsername string `env:"MONGO_INITDB_ROOT_USERNAME,required"`
+	MongoPassword string `env:"MONGO_INITDB_ROOT_PASSWORD,required"`
 }
 
 var config AuthConfig
