@@ -38,9 +38,9 @@ func main() {
 	log.Info("Done")
 
 	mongoUri := "mongodb://" + config.MongoHost + ":" + config.MongoPort
-	log.Info("Connecting to MongoDB at %s...", mongoUri)
+	log.Info("Connecting to MongoDB at %s (replica set %s)...", mongoUri, config.MongoReplicaSet)
 	log.Debug("Building mongo client...")
-	mongoOptions := options.Client().ApplyURI(mongoUri).SetAuth(options.Credential{
+	mongoOptions := options.Client().ApplyURI(mongoUri).SetReplicaSet(config.MongoReplicaSet).SetAuth(options.Credential{
 		Username:   config.MongoUsername,
 		Password:   config.MongoPassword,
 		AuthSource: "admin",

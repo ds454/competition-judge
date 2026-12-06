@@ -20,6 +20,7 @@ type AuthConfig struct {
 	MongoDB          string `env:"MONGO_DB,required"`
 	MongoUsername    string `env:"MONGO_INITDB_ROOT_USERNAME,required"`
 	MongoPassword    string `env:"MONGO_INITDB_ROOT_PASSWORD,required"`
+	MongoReplicaSet  string `env:"MONGO_REPLICA_SET,required"`
 	MongoPingTimeout int    `env:"MONGO_PING_TIMEOUT_SECONDS,required"`
 }
 
