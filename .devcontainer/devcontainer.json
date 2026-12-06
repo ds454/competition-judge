@@ -1,0 +1,29 @@
+{
+    "name": "competition-judge",
+    "image": "mcr.microsoft.com/devcontainers/go:1.27-bookworm",
+    "initializeCommand": "docker network inspect ds454 >nul 2>&1 || docker network create ds454",
+    "runArgs": [
+        "--network=ds454",
+        "--name=competition-judge"
+    ],
+    "appPort": [
+        "8083:50051"
+    ],
+    "features": {
+        "ghcr.io/devcontainers/features/docker-outside-of-docker:1.10.1": {},
+        "ghcr.io/devcontainers-extra/features/protoc:1.0.3": {
+            "version": "v36.2"
+        }
+    },
+    "postStartCommand": "./.devcontainer/start.sh",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "golang.go@0.58.0",
+                "ms-azuretools.vscode-containers@2.5.2",
+                "drblury.protobuf-vsc@1.6.15",
+                "nicolasvuillamy.vscode-groovy-lint@4.2.1"
+            ]
+        }
+    }
+}
