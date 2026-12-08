@@ -11,6 +11,7 @@ import (
 type AuthConfig struct {
 	Mode             string `env:"ROLE,required"`
 	QueueName        string `env:"QUEUE_NAME,required"`
+	MaxConcurrency   int    `env:"WORKER_MAX_CONCURRENCY,required"`
 	RedisPort        string `env:"REDIS_PORT_NUMBER,required"`
 	RedisHost        string `env:"REDIS_HOSTNAME,required"`
 	RedisDB          int    `env:"REDIS_DATABASE,required"`
