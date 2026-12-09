@@ -24,10 +24,10 @@ pipeline {
     skipDefaultCheckout(true)
     ansiColor('xterm')
   }
+  environment {
+    GO_MODULE = 'github.com/ds454/competition-judge'
+  }
   stages {
-    environment {
-      GO_MODULE = 'github.com/ds454/competition-judge'
-    }
     stage('Checkout') {
       steps {
         checkout([
