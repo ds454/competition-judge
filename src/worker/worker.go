@@ -53,7 +53,7 @@ func Start(ctx context.Context, backend bullmq.BackendFactory, queueName string,
 
 		// The job name is the state we're transitioning the competition to
 		log.Debug("Processing job %s (attempt %d): competition %s to %s", job.ID, job.AttemptsMade+1, competitionId, job.Name)
-		result := processJob(jobCtx, collection, dlq, competitionId, job.Name)
+		result := processJob(jobCtx, collection, dlq, competitionId, job.Name, isLastAttempt(job))
 		log.Debug("Job %s finished with %s", job.ID, result)
 
 		switch result {
@@ -139,7 +139,20 @@ func (r JobResult) String() string {
 	return fmt.Sprintf("JobResult(%d)", int(r))
 }
 
-func processJob(ctx context.Context, collection *mongo.Collection, dlq *bullmq.Queue, competitionId model.UUID, nextState string) JobResult {
+// True if a failure now won't be retried. BullMQ makes one attempt when the
+// job has no attempts set.
+func isLastAttempt(job *bullmq.Job) bool {
+	attempts := int64(1)
+	if job.Opts != nil && job.Opts.Attempts != nil {
+		attempts = *job.Opts.Attempts
+	}
+	return job.AttemptsMade+1 >= attempts
+}
+
+// lastAttempt says whether this is the job's last attempt. On it, users steam
+// still can't be reached for keep their stored progress, so the competition
+// finishes instead of staying FINALIZING forever.
+func processJob(ctx context.Context, collection *mongo.Collection, dlq *bullmq.Queue, competitionId model.UUID, nextState string, lastAttempt bool) JobResult {
 
 	switch nextState {
 	case "RUNNING":
@@ -174,7 +187,7 @@ func processJob(ctx context.Context, collection *mongo.Collection, dlq *bullmq.Q
 		}
 
 		// Get the snapshot
-		snapshot, err := getFinalCompetitionSnapshot(ctx, collection, competitionId)
+		snapshot, err := getFinalCompetitionSnapshot(ctx, collection, competitionId, lastAttempt)
 		if err != nil {
 			log.Error("Unable to get competition %s results from steam service:", competitionId)
 			log.Error("%v", err)
@@ -309,17 +322,19 @@ func finishCompetition(ctx context.Context, collection *mongo.Collection, compet
 // (CompetitionProgressRefresher.getCompetitionProgressSnapshot).
 //
 // A user whose steam account can't be read (private, doesn't exist) counts as
-// having no progress. Anything else going wrong, like steam service or steam
-// itself being unreachable, fails the whole snapshot, so the job is retried and
-// the competition stays FINALIZING instead of finishing with progress missing.
-func getFinalCompetitionSnapshot(ctx context.Context, collection *mongo.Collection, competitionId model.UUID) (model.ProgressSnapshot, error) {
+// having no progress. Steam service or steam itself being unreachable for a
+// user fails the whole snapshot, so the job is retried and the competition
+// stays FINALIZING instead of finishing with progress missing. On the last
+// attempt those users keep the progress in the stored snapshot instead, so a
+// steam outage never overwrites progress and the competition still finishes.
+// If no user could be reached the stored snapshot is kept as it is, timestamp
+// included.
+func getFinalCompetitionSnapshot(ctx context.Context, collection *mongo.Collection, competitionId model.UUID, lastAttempt bool) (model.ProgressSnapshot, error) {
 
-	// Load the full competition from mongo, minus the old snapshot we're replacing
+	// Load the full competition from mongo. The stored snapshot is the fallback
+	// for users steam can't be reached for.
 	var competition model.Competition
-	err := collection.FindOne(ctx,
-		bson.D{{Key: "_id", Value: competitionId}},
-		options.FindOne().SetProjection(bson.D{{Key: "snapshot", Value: 0}}),
-	).Decode(&competition)
+	err := collection.FindOne(ctx, bson.D{{Key: "_id", Value: competitionId}}).Decode(&competition)
 	if err != nil {
 		return model.ProgressSnapshot{}, fmt.Errorf("unable to load competition %s: %w", competitionId, err)
 	}
@@ -333,12 +348,14 @@ func getFinalCompetitionSnapshot(ctx context.Context, collection *mongo.Collecti
 	timeout := time.Duration(config.GetConfig().SteamServiceTimeoutSeconds) * time.Second
 	steam := getSteamClient()
 
-	// Ask steam about every competitor in parallel. The first failure cancels the rest.
+	// Ask steam about every competitor in parallel. Every call runs to the end,
+	// since on the last attempt the users that did answer are still used.
 	responses := make([]*gensteam.GetUserAchievementsForGameAppIdResponse, len(competition.Competitors))
-	group, groupCtx := errgroup.WithContext(ctx)
+	callErrors := make([]error, len(competition.Competitors))
+	var group errgroup.Group
 	for i, user := range competition.Competitors {
 		group.Go(func() error {
-			callCtx, cancel := context.WithTimeout(groupCtx, timeout)
+			callCtx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 
 			response, err := steam.GetUserAchievementsForGameAppId(callCtx, &gensteam.GetUserAchievementsForGameAppIdRequest{
@@ -346,31 +363,65 @@ func getFinalCompetitionSnapshot(ctx context.Context, collection *mongo.Collecti
 				SteamId: user.SteamID,
 			})
 			if err != nil {
-				return fmt.Errorf("unable to load achievement progress for user %s from steam service: %w", user.UUID, err)
+				callErrors[i] = fmt.Errorf("unable to load achievement progress for user %s from steam service: %w", user.UUID, err)
+			} else {
+				responses[i] = response
 			}
-			responses[i] = response
 			return nil
 		})
 	}
-	if err := group.Wait(); err != nil {
-		return model.ProgressSnapshot{}, err
-	}
+	_ = group.Wait()
 
 	// Build each user's progress, then rank them
 	usersProgress := make([]model.UserProgress, len(competition.Competitors))
+	unreachable := 0
 	for i, user := range competition.Competitors {
-		progress, err := buildUserProgress(competition, user, responses[i])
-		if err != nil {
+		err := callErrors[i]
+		if err == nil {
+			// Only fails when steam service couldn't reach steam
+			usersProgress[i], err = buildUserProgress(competition, user, responses[i])
+		}
+		if err == nil {
+			continue
+		}
+		if !lastAttempt {
 			return model.ProgressSnapshot{}, err
 		}
-		usersProgress[i] = progress
+
+		log.Warn("Last attempt for competition %s and steam still can't be reached for user %s, keeping their stored progress: %v",
+			competitionId, user.UUID, err)
+		usersProgress[i] = storedUserProgress(competition, user)
+		unreachable++
 	}
 
-	snapshot, err := model.NewProgressSnapshot(time.Now().Unix(), usersProgress)
+	// Nothing new came from steam, so the stored snapshot is still the latest
+	timestamp := time.Now().Unix()
+	if unreachable == len(competition.Competitors) {
+		timestamp = competition.Snapshot.Timestamp
+	}
+
+	snapshot, err := model.NewProgressSnapshot(timestamp, usersProgress)
 	if err != nil {
 		return model.ProgressSnapshot{}, fmt.Errorf("unable to rank competition %s: %w", competitionId, err)
 	}
 
 	log.Debug("Built final snapshot for competition %s", competitionId)
 	return snapshot, nil
+}
+
+// A user's progress as the stored snapshot has it, from the last refresh while
+// the competition was running. A user it doesn't have gets no progress, like
+// the snapshot a new competition starts with.
+func storedUserProgress(competition model.Competition, user model.User) model.UserProgress {
+	for _, stored := range competition.Snapshot.Progress {
+		if stored.User.UUID == user.UUID {
+			return model.NewUserProgress(user, stored.Progress)
+		}
+	}
+
+	progress := make([]model.UserAchievement, 0, len(competition.WinConditions))
+	for _, winCondition := range competition.WinConditions {
+		progress = append(progress, model.UserAchievement{AchievementID: winCondition.AchievementID})
+	}
+	return model.NewUserProgress(user, progress)
 }

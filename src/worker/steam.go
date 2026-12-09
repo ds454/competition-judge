@@ -48,11 +48,11 @@ func getSteamClient() gensteam.SteamServiceClient {
 // it was unlocked during the competition, since players can relock and re-earn
 // achievements, and ones earned before the start shouldn't count.
 //
-// Unlike the Java version, steam service being unable to reach steam is an
-// error, so the job retries and the competition stays FINALIZING. The Java
-// refresh can count it as no progress because it refreshes again later, but
-// the final snapshot is permanent. Every other problem still counts as no
-// progress for that user.
+// Steam service being unable to reach steam is an error, so the user's progress
+// isn't overwritten with nothing: the job retries, and on its last attempt the
+// user keeps their stored progress (getFinalCompetitionSnapshot). The Java
+// refresh does the same. Every other problem counts as no progress for that
+// user.
 func buildUserProgress(competition model.Competition, user model.User, response *gensteam.GetUserAchievementsForGameAppIdResponse) (model.UserProgress, error) {
 	allowCheating := config.GetConfig().AllowCheating()
 
