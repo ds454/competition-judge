@@ -47,9 +47,6 @@ pipeline {
       }
     }
     stage('Test') {
-      environment {
-        GO_MODULE = 'github.com/ds454/competition-judge'
-      }
       steps {
         container('go-alpine') {
           sh '''
