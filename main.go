@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/ds454/competition-judge/src/config"
-	"github.com/ds454/competition-judge/src/judge"
 	"github.com/ds454/competition-judge/src/log"
 	"github.com/ds454/competition-judge/src/model"
 	"github.com/ds454/competition-judge/src/scheduler"
+	"github.com/ds454/competition-judge/src/worker"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -49,12 +49,18 @@ func main() {
 		DB:       config.RedisDB,
 	})
 	queue, err := bullmq.NewQueue(config.QueueName, &bullmq.QueueOptions{Backend: redisQueueBackend})
-	dlq, err := bullmq.NewQueue(config.QueueName+"dlq", &bullmq.QueueOptions{Backend: redisQueueBackend})
 	if err != nil {
-		log.Error("Unable to initialize or connect to queue:")
+		log.Error("Unable to initialize or connect to queue %s:", config.QueueName)
 		log.Abort("%v", err)
 	}
 	defer queue.Close()
+
+	dlq, err := bullmq.NewQueue(config.QueueName+"dlq", &bullmq.QueueOptions{Backend: redisQueueBackend})
+	if err != nil {
+		log.Error("Unable to initialize or connect to dead letter queue %sdlq:", config.QueueName)
+		log.Abort("%v", err)
+	}
+	defer dlq.Close()
 	log.Info("Done")
 
 	mongoConnection, err := config.MongoConnection()
@@ -106,7 +112,7 @@ func main() {
 		scheduler.Start(context.Background(), queue, dlq, collection)
 
 	case judgeMode:
-		judge.Start(context.Background(), queue, collection)
+		worker.Start(context.Background(), redisQueueBackend, config.QueueName, dlq, collection)
 	}
 
 	log.Info("Goodbye!")

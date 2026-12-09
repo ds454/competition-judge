@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"strings"
 	"sync"
 
 	"github.com/caarlos0/env/v11"
@@ -33,6 +34,22 @@ type Config struct {
 	MongoUsername    string `env:"MONGO_INITDB_ROOT_USERNAME,required"`
 	MongoPassword    string `env:"MONGO_INITDB_ROOT_PASSWORD,required"`
 	MongoPingTimeout int    `env:"MONGO_PING_TIMEOUT_SECONDS,required"`
+
+	// Steam service config, same variables the competition service reads
+	SteamServiceHost           string `env:"STEAM_SERVICE_HOST,required"`
+	SteamServicePort           string `env:"STEAM_SERVICE_PORT,required"`
+	SteamServiceTimeoutSeconds int    `env:"STEAM_SERVICE_TIMEOUT_S,required"`
+
+	// Testing only. Optional, see AllowCheating.
+	AllowCheatingRaw string `env:"ALLOW_CHEATING"`
+}
+
+// When true, an achievement counts no matter when it was unlocked, so ones
+// earned before the competition started count too. Parsed like Java's
+// Boolean.parseBoolean in the competition service: only "true" (case ignored)
+// turns it on, anything else, including unset, leaves the check on.
+func (c *Config) AllowCheating() bool {
+	return strings.EqualFold(c.AllowCheatingRaw, "true")
 }
 
 var config Config

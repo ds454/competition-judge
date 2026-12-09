@@ -128,6 +128,7 @@ func scanCompetitions(ctx context.Context, queue *bullmq.Queue, dlq *bullmq.Queu
 			log.Error("Unable to parse competition %s: %v", id, err)
 			log.Error("Placing in DLQ and continuing")
 			if _, err := dlq.Add(ctx, "comp_failed_parse", cursor.Current.String(), &bullmq.JobOptions{}); err != nil {
+				// The competition couldn't be scheduled either way, so keep scanning
 				log.Error("Unable to place competition %s in the DLQ: %v", id, err)
 			}
 
@@ -177,6 +178,7 @@ func watchStream(ctx context.Context, queue *bullmq.Queue, dlq *bullmq.Queue, st
 			log.Error("Unable to parse competition change event: %v", err)
 			log.Error("Placing in DLQ and continuing")
 			if _, err := dlq.Add(ctx, "comp_event_failed_parse", stream.Current.String(), &bullmq.JobOptions{}); err != nil {
+				// The event couldn't be handled either way, so keep watching
 				log.Error("Unable to place change event in the DLQ: %v", err)
 			}
 			continue
@@ -210,6 +212,7 @@ func watchStream(ctx context.Context, queue *bullmq.Queue, dlq *bullmq.Queue, st
 
 // Removes a competition's pending transitions. A job a worker is already
 // running can't be removed; the worker's conditional update makes it a no-op.
+// Panics if a job can't be removed.
 func unscheduleCompetition(ctx context.Context, queue *bullmq.Queue, competitionId string) {
 	for _, state := range []gencomp.CompetitionState{
 		gencomp.CompetitionState_RUNNING,
@@ -217,26 +220,29 @@ func unscheduleCompetition(ctx context.Context, queue *bullmq.Queue, competition
 	} {
 		stateAsString, err := model.CompStateToString(state)
 		if err != nil {
-			log.Error("%v", err)
-			continue
+			log.Error("Problem converting state code %d to string", state)
+			panic(err)
 		}
 		jobId := makeUniqueJobId(competitionId, stateAsString)
 
 		removed, err := queue.Remove(ctx, jobId, false)
 		if err != nil {
-			log.Error("Unable to remove job %s: %v", jobId, err)
-		} else if !removed {
+			log.Error("Unable to remove job %s:", jobId)
+			panic(err)
+		}
+		if !removed {
 			log.Debug("Job %s is already running, leaving it", jobId)
 		}
 	}
 }
 
-func scheduleTransition(ctx context.Context, queue *bullmq.Queue, competitionId string, delaySeconds int64, newState gencomp.CompetitionState) error {
+// Panics if the job can't be added, so the container restarts and rescans
+// instead of a competition silently never transitioning.
+func scheduleTransition(ctx context.Context, queue *bullmq.Queue, competitionId string, delaySeconds int64, newState gencomp.CompetitionState) {
 	newStateAsString, err := model.CompStateToString(newState)
 	if err != nil {
 		log.Error("Problem converting new state code %d to string", newState)
-		log.Error("%v", err)
-		return err
+		panic(err)
 	}
 
 	jobId := makeUniqueJobId(competitionId, newStateAsString)
@@ -249,12 +255,10 @@ func scheduleTransition(ctx context.Context, queue *bullmq.Queue, competitionId 
 
 	if err != nil {
 		log.Error("Unable to schedule competition %s transition to state %s:", competitionId, newStateAsString)
-		log.Error("%v", err)
-		return err
+		panic(err)
 	}
 
 	log.Debug("Successfully scheduled job %s", jobId)
-	return nil
 }
 
 func makeUniqueJobId(competitionId string, newState string) string {
@@ -263,8 +267,9 @@ func makeUniqueJobId(competitionId string, newState string) string {
 
 var attempts int64 = int64(config.GetConfig().AttemptsPerJob)
 var backoff bullmq.Backoff = bullmq.Backoff{
-	Type:   bullmq.BackoffExponential,
-	Delay:  int64(config.GetConfig().DelayBetweenFailuresSeconds),
+	Type: bullmq.BackoffExponential,
+	// BullMQ takes milliseconds
+	Delay:  int64(config.GetConfig().DelayBetweenFailuresSeconds) * 1000,
 	Jitter: config.GetConfig().RetryJitterFactor,
 }
 

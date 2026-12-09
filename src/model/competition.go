@@ -63,7 +63,7 @@ type GameAchievement struct {
 }
 
 type ProgressSnapshot struct {
-	Timestamp int64 `bson:"timestamp"` // epoch seconds, 0 if never refreshed (missing in old documents)
+	Timestamp int64 `bson:"timestamp"` // epoch seconds, 0 if never refreshed
 
 	// Sorted by rank, first is winning
 	Progress []UserProgress `bson:"progress"`
