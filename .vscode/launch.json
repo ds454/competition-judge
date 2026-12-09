@@ -36,7 +36,7 @@
                 "${workspaceFolder}/local-dev/env/common.env",
             ],
             "env": {
-                "ROLE": "worker"
+                "ROLE": "WORKER"
             },
             "program": "${workspaceFolder}"
         },

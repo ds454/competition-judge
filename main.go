@@ -9,6 +9,7 @@ import (
 	"github.com/ds454/competition-judge/src/config"
 	"github.com/ds454/competition-judge/src/judge"
 	"github.com/ds454/competition-judge/src/log"
+	"github.com/ds454/competition-judge/src/model"
 	"github.com/ds454/competition-judge/src/scheduler"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -20,7 +21,7 @@ import (
 
 const (
 	schedulerMode = "SCHEDULER"
-	judgeMode     = "JUDGE"
+	judgeMode     = "WORKER"
 )
 
 func main() {
@@ -56,14 +57,33 @@ func main() {
 	defer queue.Close()
 	log.Info("Done")
 
-	mongoUri := "mongodb://" + config.MongoHost + ":" + config.MongoPort
-	log.Info("Connecting to MongoDB at %s (replica set %s)...", mongoUri, config.MongoReplicaSet)
+	mongoConnection, err := config.MongoConnection()
+	if err != nil {
+		log.Error("Invalid MongoDB config:")
+		log.Abort("%v", err)
+	}
+	replicaSetName := mongoConnection.ReplicaSet
+	if replicaSetName == "" {
+		replicaSetName = "none"
+	}
+	log.Info("Connecting to MongoDB at %v (replica set '%s', database '%s')...", mongoConnection.Hosts, replicaSetName, config.MongoDB)
 	log.Debug("Building mongo client...")
-	mongoOptions := options.Client().ApplyURI(mongoUri).SetReplicaSet(config.MongoReplicaSet).SetAuth(options.Credential{
-		Username:   config.MongoUsername,
-		Password:   config.MongoPassword,
-		AuthSource: "admin",
-	})
+	// Credential instead of a connection string, so special characters in the
+	// password don't need URL-encoding
+	mongoOptions := options.Client().
+		SetHosts(mongoConnection.Hosts).
+		SetDirect(mongoConnection.Direct).
+		SetRegistry(model.NewRegistry()).
+		SetAuth(options.Credential{
+			Username:   config.MongoUsername,
+			Password:   config.MongoPassword,
+			AuthSource: mongoConnection.AuthDB,
+		})
+	// With a set name the driver only accepts members of that set and finds the
+	// primary even if only one host is listed
+	if mongoConnection.ReplicaSet != "" {
+		mongoOptions.SetReplicaSet(mongoConnection.ReplicaSet)
+	}
 	mongoClient, err := mongo.Connect(mongoOptions)
 	if err != nil {
 		log.Error("Unable to create MongoDB client:")
@@ -78,17 +98,15 @@ func main() {
 		log.Error("Unable to reach MongoDB:")
 		log.Abort("%v", err)
 	}
-	db := mongoClient.Database(config.MongoDB)
+	collection := mongoClient.Database(config.MongoDB).Collection(config.MongoCollection)
 	log.Info("Done")
 
 	switch config.Mode {
 	case schedulerMode:
-		scheduler.Start(context.Background(), queue, dlq, db)
-		break
+		scheduler.Start(context.Background(), queue, dlq, collection)
 
 	case judgeMode:
-		judge.Start(context.Background(), queue, db)
-		break
+		judge.Start(context.Background(), queue, collection)
 	}
 
 	log.Info("Goodbye!")
